@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Glass Hub with Fluid Controls</title>
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #060814, #0b112c);
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            perspective: 1200px;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .scene {
+            width: 260px;
+            height: 260px;
+            touch-action: none;
+            position: relative;
+        }
+
+        .cube {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transform: rotateX(-25deg) rotateY(35deg);
+            transition: transform 0.05s linear;
+        }
+
+        /* Glass Face Styling */
+        .face {
+            position: absolute;
+            width: 260px;
+            height: 260px;
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: inset 0 0 30px rgba(255, 255, 255, 0.05);
+            transform-style: preserve-3d;
+        }
+
+        .front  { transform: rotateY(  0deg) translateZ(130px); }
+        .back   { transform: rotateY(180deg) translateZ(130px); }
+        .right  { transform: rotateY( 90deg) translateZ(130px); }
+        .left   { transform: rotateY(-90deg) translateZ(130px); }
+        .top    { transform: rotateX( 90deg) translateZ(130px); }
+        .bottom { transform: rotateX(-90deg) translateZ(130px); }
+
+        /* --- THE MOVING LIQUID ENGINE --- */
+        .liquid-container {
+            position: absolute;
+            width: 100%;
+            bottom: 0;
+            left: 0;
+            height: 65%; /* Driven dynamically by slider fallback */
+            transform-style: preserve-3d;
+            transition: height 0.3s ease-out;
+        }
+
+        .liquid-wall {
+            position: absolute;
+            width: 260px;
+            background: linear-gradient(to top, rgba(6, 182, 212, 0.35), rgba(45, 212, 191, 0.55));
+            border-top: 1.5px solid rgba(255, 255, 255, 0.6);
+            bottom: 0;
+            overflow: hidden;
+        }
+
+        .liquid-wall::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 200%; height: 100%;
+            background: repeating-linear-gradient(60deg, rgba(255,255,255,0) 0px, rgba(255,255,255,0.08) 20px, rgba(255,255,255,0) 40px);
+            animation: moveWavesSide 4s infinite linear;
+        }
+
+        .l-front  { transform: rotateY(  0deg) translateZ(129px); height: 100%; }
+        .l-right  { transform: rotateY( 90deg) translateZ(129px); height: 100%; }
+        .l-left   { transform: rotateY(-90deg) translateZ(129px); height: 100%; }
+        .l-back   { transform: rotateY(180deg) translateZ(129px); height: 100%; }
+        
+        .l-top {
+            position: absolute;
+            width: 260px;
+            height: 260px;
+            top: 0;
+            background: radial-gradient(circle, rgba(45, 212, 191, 0.85) 0%, rgba(6, 182, 212, 0.7) 100%);
+            transform: rotateX(90deg) translateZ(-39px); /* Driven dynamically by javascript calculation */
+            box-shadow: inset 0 0 40px rgba(255, 255, 255, 0.7);
+            overflow: hidden;
+            transition: transform 0.3s ease-out;
+        }
+
+        .l-top::before {
+            content: '';
+            position: absolute;
+            width: 150%; height: 150%;
+            top: -25%; left: -25%;
+            background: radial-gradient(ellipse at center, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 60%);
+            animation: swirlSurface 6s infinite linear;
+        }
+
+        @keyframes moveWavesSide {
+            0% { transform: translateX(0) translateY(0); }
+            100% { transform: translateX(-50%) translateY(-20px); }
+        }
+
+        @keyframes swirlSurface {
+            0% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(180deg) scale(1.15); }
+            100% { transform: rotate(360deg) scale(1); }
+        }
+
+        /* --- DYNAMIC DOTS --- */
+        .dot {
+            width: 22px;
+            height: 22px;
+            background-color: #f43f5e;
+            border-radius: 50%;
+            position: absolute;
+            box-shadow: 0 0 15px #f43f5e;
+            cursor: pointer;
+            transform: translateZ(2px);
+            transition: background-color 0.3s;
+        }
+
+        /* --- INTERFACE HUD OVERLAYS --- */
+        .gear-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 24px;
+            color: rgba(255,255,255,0.6);
+            cursor: pointer;
+            z-index: 100;
+        }
+
+        .popup {
+            position: absolute;
+            bottom: -120px;
+            left: 50%;
+            transform: translateX(-50%) scale(0.8);
+            width: 240px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 12px;
+            padding: 12px;
+            color: white;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            z-index: 90;
+        }
+        .popup.active { opacity: 1; transform: translateX(-50%) scale(1); }
+        .popup h3 { margin: 0 0 4px 0; font-size: 14px; color: #2dd4bf; }
+        .popup p { margin: 4px 0 0 0; font-size: 11px; color: #94a3b8; line-height: 1.4; }
+
+        .settings-panel {
+            position: absolute;
+            top: 0;
+            left: -300px;
+            width: 240px;
+            height: 100vh;
+            background: rgba(10, 15, 30, 0.95);
+            border-right: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 30px 20px;
+            color: white;
+            transition: left 0.4s cubic-bezier(0.075, 0.82, 0.165, 1);
+            z-index: 110;
+            box-sizing: border-box;
+        }
+        .settings-panel.open { left: 0; }
+        .settings-panel h2 { font-size: 18px; margin-bottom: 20px; color: #38bdf8; }
+        .config-group { margin-bottom: 20px; }
+        .config-group label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
+        .config-group input[type="range"] { width: 100%; }
+        .close-settings { margin-top: 30px; background: #f43f5e; border: none; color: white; padding: 8px 16px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold;}
+    </style>
+</head>
+<body>
+
+    <div class="gear-btn" onclick="toggleSettings()">⚙️</div>
+
+    <div class="settings-panel" id="settingsPanel">
+        <h2>Cube Config</h2>
+        
+        <!-- App Connection Counter Slider -->
+        <div class="config-group">
+            <label id="appCountLabel">Number of Linked Apps: 3</label>
+            <input type="range" id="appSlider" min="1" max="6" value="3" oninput="adjustAppCount(this.value)">
+        </div>
+
+        <!-- NEW: Battery Emulator Fluid Controller Slider -->
+        <div class="config-group">
+            <label id="batteryLevelLabel">Battery Energy Level: 65%</label>
+            <input type="range" id="batterySlider" min="5" max="100" value="65" oninput="adjustBatteryFluid(this.value)">
+        </div>
+
+        <p style="font-size: 10px; color: #64748b; line-height: 1.4;">Since iOS browsers block automated access to hardware power stats for tracking safety, this emulates fluid density heights smoothly.</p>
+        <button class="close-settings" onclick="toggleSettings()">Save Layout</button>
+    </div>
+
+    <div class="scene" id="scene">
+        <div class="cube" id="cube">
+            
+            <div class="face front" id="face-front"></div>
+            <div class="face right" id="face-right"></div>
+            <div class="face back" id="face-back"></div>
+            <div class="face left" id="face-left"></div>
+            <div class="face top" id="face-top"></div>
+            <div class="face bottom" id="face-bottom"></div>
+
+            <div class="liquid-container" id="liquidContainer">
+                <div class="liquid-wall l-front"></div>
+                <div class="liquid-wall l-right"></div>
+                <div class="liquid-wall l-left"></div>
+                <div class="liquid-wall l-back"></div>
+                <div class="l-top" id="liquidTop"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="popup" id="appPopup">
+        <h3 id="popTitle">App</h3>
+        <p id="popSpace">Storage</p>
+        <p id="popMod" style="margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 6px;">Log</p>
+    </div>
+
+    <script>
+        const cube = document.getElementById('cube');
+        const scene = document.getElementById('scene');
+        const settingsPanel = document.getElementById('settingsPanel');
+        const liquidContainer = document.getElementById('liquidContainer');
+        const liquidTop = document.getElementById('liquidTop');
+        const appPopup = document.getElementById('appPopup');
+
+        let isDragging = false;
+        let previousTouch = { x: 0, y: 0 };
+        let rotation = { x: -25, y: 35 };
+        let dragActive = false;
+
+        const appDatabase = [
+            { name: "Notion Architecture", space: "1.4 GB Available", mod: "Added content pipeline tags for editorial sync.", face: "front", top: "25%", left: "30%" },
+            { name: "Procreate Workspace", space: "12.8 GB Available", mod: "Compiled canvas color profiles.", face: "right", top: "60%", left: "65%" },
+            { name: "Apple Calendar Sync", space: "System Native", mod: "Refreshed primary event fetch intervals.", face: "top", top: "45%", left: "45%" },
+            { name: "GoodNotes Planners", space: "4.2 GB Available", mod: "Imported clickable digital calendar layouts.", face: "left", top: "30%", left: "70%" },
+            { name: "Safari Browser Engine", space: "System Native", mod: "Cleared background script storage caches.", face: "back", top: "50%", left: "20%" },
+            { name: "Files Directory App", space: "84.1 GB System Free", mod: "Archived legacy asset backup zip libraries.", face: "bottom", top: "40%", left: "50%" }
+        ];
+
+        function renderDots(count) {
+            document.querySelectorAll('.dot').forEach(el => el.remove());
+            for (let i = 0; i < count; i++) {
+                const appData = appDatabase[i];
+                const targetFace = document.getElementById(`face-${appData.face}`);
+                if (targetFace) {
+                    const dotElement = document.createElement('div');
+                    dotElement.className = 'dot';
+                    dotElement.style.top = appData.top;
+                    dotElement.style.left = appData.left;
+                    dotElement.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        showAppInfo(appData.name, appData.space, appData.mod);
+                    });
+                    targetFace.appendChild(dotElement);
+                }
+            }
+        }
+
+        function adjustAppCount(val) {
+            document.getElementById('appCountLabel').innerText = `Number of Linked Apps: ${val}`;
+            renderDots(parseInt(val));
+        }
+
+        // --- NEW CALCULATION FOR FLUID TRANSLATION HIGHT ---
+        function adjustBatteryFluid(pct) {
+            document.getElementById('batteryLevelLabel').innerText = `Battery Energy Level: ${pct}%`;
+            
+            // 1. Shift container vertical percentage scale height
+            liquidContainer.style.height = `${pct}%`;
+            
+            // 2. Adjust 3D positioning translateZ of lid cap piece
+            let translationZ = 130 - (260 * (pct / 100));
+            liquidTop.style.transform = `rotateX(90deg) translateZ(${translationZ}px)`;
+        }
+
+        function toggleSettings() { settingsPanel.classList.toggle('open'); }
+
+        let popupTimeout;
+        function showAppInfo(name, space, mod) {
+            if (dragActive) return;
+            document.getElementById('popTitle').innerText = name;
+            document.getElementById('popSpace').innerText = `💾 Storage: ${space}`;
+            document.getElementById('popMod').innerText = `🛠 Mod: ${mod}`;
+            appPopup.classList.add('active');
+            clearTimeout(popupTimeout);
+            popupTimeout = setTimeout(() => appPopup.classList.remove('active'), 3500);
+        }
+
+        // Attempts system check, falls back to manual control init sequence smoothly
+        async function initBatterySystem() {
+            try {
+                if (navigator.getBattery) {
+                    const battery = await navigator.getBattery();
+                    let currentPct = Math.round(battery.level * 100);
+                    document.getElementById('batterySlider').value = currentPct;
+                    adjustBatteryFluid(currentPct);
+                } else {
+                    adjustBatteryFluid(65); // Default display benchmark setup
+                }
+            } catch (e) {
+                adjustBatteryFluid(65);
+            }
+        }
+
+        function start(x, y) { isDragging = true; dragActive = false; previousTouch = { x, y }; }
+        function move(x, y) {
+            if (!isDragging) return;
+            const dx = x - previousTouch.x;
+            const dy = y - previousTouch.y;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragActive = true;
+            rotation.y += dx * 0.4; rotation.x -= dy * 0.4;
+            cube.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)`;
+            previousTouch = { x, y };
+        }
+        function stop() { setTimeout(() => { isDragging = false; }, 50); }
+
+        scene.addEventListener('touchstart', (e) => start(e.touches[0].clientX, e.touches[0].clientY));
+        scene.addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY));
+        scene.addEventListener('touchend', stop);
+        scene.addEventListener('mousedown', (e) => start(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => move(e.clientX, e.clientY));
+        window.addEventListener('mouseup', stop);
+
+        renderDots(3);
+        initBatterySystem();
+    </script>
+</body>
+</html>
+
+            
+
